@@ -51,16 +51,18 @@ python3 -m http.server 8000
 3. Projektübersicht → `</>`-Symbol → Web-App registrieren (Hosting nicht nötig).
 4. Die Werte aus `firebaseConfig` in `config.js` eintragen und pushen.
 5. Firestore → **Regeln**: Inhalt von `firestore.rules` einfügen und veröffentlichen.
-6. **Authentication** → «Jetzt starten» → Anbieter **Google** aktivieren.
+6. **Authentication** → Anbieter **Google** aktivieren, ausserdem
+   **E-Mail-Adresse/Passwort** mit der Option **«E-Mail-Link (Anmeldung ohne Passwort)»**.
 7. Authentication → Einstellungen → **Autorisierte Domains** →
    `dfoerder.github.io` hinzufügen.
 8. **Familie freischalten:** Firestore → Sammlung `allowed` anlegen. Pro Person
-   ein Dokument, dessen **Dokument-ID die Gmail-Adresse in Kleinbuchstaben** ist
-   (z. B. `natalie@gmail.com`). Felder sind egal, z. B. `name: "Natalie"`.
+   ein Dokument, dessen **Dokument-ID die E-Mail-Adresse in Kleinbuchstaben** ist
+   (z. B. `natalie@bluewin.ch`). Es kann jede Adresse sein: Google-Konto oder
+   Anmeldung per E-Mail-Link. Felder sind egal, z. B. `name: "Natalie"`.
 
 ### Wer kann die Daten sehen?
 
-Nur wer mit Google angemeldet ist **und** in `allowed` steht. Alle anderen,
+Nur wer angemeldet ist (Google oder E-Mail-Link) **und** in `allowed` steht. Alle anderen,
 auch wer den Link kennt, sehen nur den Anmeldebildschirm; Firestore verweigert
 ihnen jeden Zugriff. Der `apiKey` in `config.js` ist kein Geheimnis: Er
 identifiziert nur das Projekt, der Schutz kommt von den Regeln. Die
@@ -78,3 +80,10 @@ Branch `main`, Ordner `/ (root)`. Die App ist dann unter
 
 - **iPhone (Safari):** Teilen → «Zum Home-Bildschirm».
 - **Android (Chrome):** Menü ⋮ → «App installieren».
+
+### Hinweis iPhone
+
+Der E-Mail-Link öffnet sich in Safari, nicht in der installierten App vom
+Home-Bildschirm (iOS trennt deren Speicher). Auf dem iPhone deshalb am besten
+zuerst in Safari per Link anmelden und danach in Safari «Zum Home-Bildschirm»
+wählen, oder in der installierten App die Google-Anmeldung verwenden.

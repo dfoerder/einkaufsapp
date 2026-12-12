@@ -219,7 +219,12 @@ dialog h3{margin:0;font-size:22px}
   <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="var(--red)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h2l2.2 10.2a1.5 1.5 0 0 0 1.5 1.2h8.6a1.5 1.5 0 0 0 1.5-1.1L21 8H6.2"/><circle cx="9.5" cy="19.5" r="1.4"/><circle cx="17" cy="19.5" r="1.4"/></svg>
   <h3 style="margin:8px 0 4px;font-size:26px">Einkaufsapp</h3>
   <p id="gWait">Einen Moment …</p>
-  <div id="gLogin" hidden><p>Melde dich mit deinem Google-Konto an. Nur die Familie hat Zugang.</p><button class="btn" id="gBtn" type="button" style="width:100%">Mit Google anmelden</button></div>
+  <div id="gLogin" hidden><p>Melde dich an. Nur die Familie hat Zugang.</p><button class="btn" id="gBtn" type="button" style="width:100%">Mit Google anmelden</button>
+    <p style="margin:16px 0 8px;color:var(--mute)">oder mit einem Link per E-Mail</p>
+    <form id="gMailForm" style="display:grid;gap:8px"><input id="gMail" type="email" autocomplete="email" placeholder="deine@adresse.ch" aria-label="E-Mail-Adresse" required><button class="btn ghost" type="submit">Anmelde-Link senden</button></form>
+    <p id="gSent" hidden style="text-align:start">Wir haben dir einen Link geschickt. Öffne die Mail auf diesem Gerät und tippe auf den Link. Schau auch im Spam-Ordner nach.</p>
+  </div>
+  <div id="gConfirm" hidden><p>Bitte bestätige deine E-Mail-Adresse, um die Anmeldung abzuschliessen.</p><form id="gConfirmForm" style="display:grid;gap:8px"><input id="gConfirmMail" type="email" autocomplete="email" aria-label="E-Mail-Adresse" required><button class="btn" type="submit">Anmelden</button></form></div>
   <div id="gDenied" hidden><p id="gMsg">Das Konto <b id="gEmail"></b> hat keinen Zugang. Bitte Daniel, dich freizuschalten.</p><button class="btn ghost" id="gOut" type="button" style="width:100%">Anderes Konto verwenden</button></div>
 </div></div>
 <div class="toast" id="toast" hidden role="status"><span id="toastT"></span><button id="toastU" type="button" hidden>Rückgängig</button></div>
@@ -584,7 +589,7 @@ function start(){
 /* Anmeldung: nur Google-Konten, die in der Firestore-Sammlung "allowed" stehen, kommen an die Daten. */
 function gate(state,email){
   $('gate').hidden=state==='ok';
-  $('gWait').hidden=state!=='wait';$('gLogin').hidden=state!=='login';$('gDenied').hidden=state!=='denied';
+  $('gWait').hidden=state!=='wait';$('gLogin').hidden=state!=='login';$('gDenied').hidden=state!=='denied';$('gConfirm').hidden=state!=='confirm';
   if(email)$('gEmail').textContent=email;
 }
 const ALLOW_KEY='ek.allowed';
@@ -617,10 +622,27 @@ async function checkAccess(user){
     gate('wait');
     auth.getRedirectResult().catch(e=>{console.error(e);toast('Anmeldung fehlgeschlagen.')});
     auth.onAuthStateChanged(u=>{
-      if(!u){gate('login');return}
+      if(!u){if(!linkPending)gate('login');return}
       $('who').textContent=u.email||'';$('logout').hidden=false;
       checkAccess(u);
     });
+    /* Anmeldung per E-Mail-Link (ohne Passwort) */
+    const MAIL_KEY='ek.mailForSignIn',here=location.origin+location.pathname;
+    const finishLink=async email=>{
+      try{await auth.signInWithEmailLink(email.trim(),location.href);ls.set(MAIL_KEY,'');history.replaceState(null,'',here+location.hash)}
+      catch(e){console.error(e);history.replaceState(null,'',here+location.hash);gate('login');toast(e.code==='auth/invalid-action-code'?'Der Link ist abgelaufen oder wurde schon benutzt. Bitte neu anfordern.':'Anmeldung fehlgeschlagen.')}
+    };
+    let linkPending=false;
+    if(auth.isSignInWithEmailLink(location.href)){
+      linkPending=true;const m=ls.get(MAIL_KEY);
+      if(m)finishLink(m).finally(()=>{linkPending=false});
+      else{gate('confirm');$('gConfirmForm').onsubmit=e=>{e.preventDefault();gate('wait');finishLink($('gConfirmMail').value).finally(()=>{linkPending=false})}}
+    }
+    $('gMailForm').onsubmit=async e=>{
+      e.preventDefault();const email=$('gMail').value.trim();if(!email)return;
+      try{await auth.sendSignInLinkToEmail(email,{url:here,handleCodeInApp:true});ls.set(MAIL_KEY,email);$('gSent').hidden=false;$('gMailForm').hidden=true}
+      catch(err){console.error(err);toast(err.code==='auth/invalid-email'?'Diese Adresse ist ungültig.':'Link konnte nicht gesendet werden.')}
+    };
     $('gBtn').onclick=async()=>{
       try{await auth.signInWithPopup(prov)}
       catch(e){
