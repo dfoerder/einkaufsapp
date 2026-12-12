@@ -1,0 +1,48 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Zugang nur für angemeldete Google-Konten, die in der Sammlung
+    // "allowed" stehen (Dokument-ID = E-Mail-Adresse in Kleinbuchstaben).
+    // Die Liste pflegst du in der Firebase-Konsole; sie steht nicht im Repo.
+    function family() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/allowed/$(request.auth.token.email.lower()));
+    }
+
+    // Jede Person darf nur ihren eigenen Eintrag lesen (für die Zugangsprüfung).
+    match /allowed/{email} {
+      allow read: if request.auth != null && request.auth.token.email.lower() == email;
+      allow write: if false;
+    }
+
+    match /articles/{id} {
+      allow read, delete: if family();
+      allow create, update: if family()
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 200
+        && (!('photo' in request.resource.data) || request.resource.data.photo.size() < 400000);
+    }
+    match /items/{id} {
+      allow read, delete: if family();
+      allow create, update: if family()
+        && request.resource.data.articleId is string
+        && request.resource.data.listId is string
+        && request.resource.data.done is bool;
+    }
+    match /lists/{id} {
+      allow read, delete: if family();
+      allow create, update: if family()
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0;
+    }
+    match /settings/stores {
+      allow read: if family();
+      allow write: if family()
+        && request.resource.data.list is list
+        && request.resource.data.list.size() <= 100;
+    }
+  }
+}
