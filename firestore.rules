@@ -23,6 +23,7 @@ service cloud.firestore {
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0
         && request.resource.data.name.size() <= 200
+        && (!('category' in request.resource.data) || request.resource.data.category is string)
         && (!('photo' in request.resource.data) || request.resource.data.photo.size() < 400000);
     }
     match /items/{id} {
@@ -38,9 +39,10 @@ service cloud.firestore {
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0;
     }
-    match /settings/stores {
+    match /settings/{doc} {
       allow read: if family();
       allow write: if family()
+        && doc in ['stores', 'categories']
         && request.resource.data.list is list
         && request.resource.data.list.size() <= 100;
     }

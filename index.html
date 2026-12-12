@@ -104,7 +104,7 @@ dialog h3{margin:0;font-size:22px}
 <nav>
 <a href="#liste" data-tab="liste">Listen</a>
 <a href="#artikel" data-tab="artikel">Artikel</a>
-<a href="#laeden" data-tab="laeden">Läden</a>
+<a href="#laeden" data-tab="laeden">Einstellungen</a>
 </nav>
 </div></header>
 <div class="status" id="status" hidden></div>
@@ -143,6 +143,7 @@ dialog h3{margin:0;font-size:22px}
     <button class="btn" id="newArt" type="button">Neuer Artikel</button>
   </div>
   <div class="chips" id="artStoreF" style="margin-top:10px" role="toolbar" aria-label="Nach Laden filtern"></div>
+  <div class="chips" id="artCatF" style="margin-top:6px" role="toolbar" aria-label="Nach Kategorie filtern"></div>
   <div class="arts" id="arts"></div>
 </section>
 
@@ -157,6 +158,15 @@ dialog h3{margin:0;font-size:22px}
       <button class="btn" type="submit">Hinzufügen</button>
     </form>
   </div>
+  <div class="card" style="margin-top:12px">
+    <b>Kategorien</b>
+    <p class="note" style="margin:2px 0 0">Die Reihenfolge bestimmt, wie die Einkaufsliste in jedem Laden sortiert ist. Umbenennen ändert die Kategorie auch bei allen Artikeln.</p>
+    <ul class="stores" id="cats"></ul>
+    <form class="row" id="catForm" style="margin-top:10px">
+      <input id="catNew" placeholder="Neue Kategorie" style="flex:1" aria-label="Neue Kategorie" required>
+      <button class="btn" type="submit">Hinzufügen</button>
+    </form>
+  </div>
 </section>
 </main>
 
@@ -164,6 +174,7 @@ dialog h3{margin:0;font-size:22px}
   <h3 id="dArtT">Artikel</h3>
   <label>Name *<input id="fName" required></label>
   <label>Hersteller<input id="fMaker"></label>
+  <label>Kategorie<select id="fCat"></select></label>
   <label>Laden (Standard)<select id="fStore"></select></label>
   <div><span style="font-size:13px;color:var(--mute);font-weight:600">Foto</span>
     <div class="ph" style="margin-top:4px">
@@ -238,17 +249,20 @@ dialog h3{margin:0;font-size:22px}
 const PEOPLE=['Natalie','Mami','Papi','Micha','Melinda'];
 const UNITS=[['','–'],['kg','kg'],['g','g'],['l','Liter']];
 const DEF_STORES=['Aldi','Coop','Migros','Denner','Lidl','dm'];
+const DEF_CATS=['Früchte','Gemüse','Brot','Frischfleisch','Fisch','Aufschnitt','Milchprodukte','Käse','Eier','Reis','Teigwaren','Konserven','Müesli & Frühstück','Gewürze & Saucen','Backzutaten','Süsses & Snacks','Getränke','Tiefkühl','Drogerie','Haushalt'];
 const $=id=>document.getElementById(id);
 const h=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
-const S={arts:new Map(),items:new Map(),lists:new Map(),stores:null,storesLoaded:false,list:ls.get('ek.list'),person:ls.get('ek.person')||'',artStore:'',ready:{a:0,i:0,l:0}};
+const S={arts:new Map(),items:new Map(),lists:new Map(),stores:null,storesLoaded:false,cats:null,catsLoaded:false,artCat:'',list:ls.get('ek.list'),person:ls.get('ek.person')||'',artStore:'',ready:{a:0,i:0,l:0}};
 let db=null;
 
 const stores=()=>S.stores||DEF_STORES;
+const cats=()=>S.cats||DEF_CATS;
 const opt=(v,t,sel)=>`<option value="${h(v)}"${v===sel?' selected':''}>${h(t)}</option>`;
 function fillSelects(){
   const st=stores();
   for(const id of ['aStore','fStore','iStore']){const el=$(id),v=el.value;el.innerHTML=opt('','– kein –',v)+st.map(s=>opt(s,s,v)).join('')+(v&&!st.includes(v)?opt(v,v,v):'');}
+  {const el=$('fCat'),v=el.value,c=cats();el.innerHTML=opt('','– keine –',v)+c.map(x=>opt(x,x,v)).join('')+(v&&!c.includes(v)?opt(v,v,v):'');}
   for(const id of ['aPerson','iPerson']){const el=$(id),v=el.value||(id==='aPerson'?S.person:'');el.innerHTML=opt('','– niemand –',v)+PEOPLE.map(p=>opt(p,p,v)).join('');}
   for(const id of ['aUnit','iUnit']){const el=$(id),v=el.value;el.innerHTML=UNITS.map(([u,t])=>opt(u,t,v)).join('');}
 }
@@ -343,14 +357,15 @@ function renderItems(){
   if(!its.length){box.innerHTML=`<p class="empty">${S.person?'Nichts für '+h(S.person)+' auf dieser Liste.':'Die Liste ist leer. Füge oben einen Artikel hinzu.'}</p>`;return}
   const groups=new Map();
   const order=stores();
-  its.sort((a,b)=>(a.done-b.done)||(a.created||0)-(b.created||0));
+  const corder=cats(),cidx=i=>{const c=(S.arts.get(i.articleId)||{}).category;const x=c?corder.indexOf(c):-1;return x<0?1e6:x};
+  its.sort((a,b)=>(a.done-b.done)||(cidx(a)-cidx(b))||(a.created||0)-(b.created||0));
   for(const i of its){const k=i.store||'';if(!groups.has(k))groups.set(k,[]);groups.get(k).push(i)}
   const keys=[...groups.keys()].sort((a,b)=>{const ia=a?order.indexOf(a):1e9,ib=b?order.indexOf(b):1e9;return (ia<0?1e8:ia)-(ib<0?1e8:ib)||a.localeCompare(b)});
   box.innerHTML=keys.map(k=>{
     const g=groups.get(k),open=g.filter(i=>!i.done).length;
     return `<h2><span>${h(k||'Ohne Laden')}</span><span>${open?open+' offen':'alles im Wagen'}</span></h2><ul class="items">`+g.map(i=>{
       const a=S.arts.get(i.articleId)||{name:i.name||'Unbekannter Artikel'};
-      const sub=[a.maker].filter(Boolean).map(h).join(' · ');
+      const sub=[a.category,a.maker].filter(Boolean).map(h).join(' · ');
       return `<li data-id="${h(i.id)}" class="${i.done?'done':''}">
         <button class="ck" type="button" data-act="ck" aria-label="${h(a.name)} ${i.done?'nicht mehr im Wagen':'im Wagen'}" aria-pressed="${!!i.done}"><span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12l5 5L20 6"/></svg></span></button>
         <button class="it" type="button" data-act="ed">${thumb(a)}<span style="flex:1"><b>${h(a.name)}</b><small>${sub}${i.person?`<span class="who">${h(i.person)}</span>`:''}</small></span><span class="qty">${h(amount(i))}</span></button>
@@ -401,7 +416,7 @@ function renderSug(){
   if(!q){ul.hidden=true;sugList=[];return}
   sugList=[...S.arts.values()].filter(a=>(a.name+' '+(a.maker||'')).toLowerCase().includes(q)).sort((a,b)=>a.name.toLowerCase().indexOf(q)-b.name.toLowerCase().indexOf(q)||a.name.localeCompare(b.name)).slice(0,8);
   const exact=findByName(q);
-  const rows=sugList.map((a,k)=>`<li role="option" data-k="${k}" aria-selected="${k===sugSel}">${thumb(a)}<span><b>${h(a.name)}</b><small>${h([a.maker,a.store].filter(Boolean).join(' · '))}</small></span></li>`);
+  const rows=sugList.map((a,k)=>`<li role="option" data-k="${k}" aria-selected="${k===sugSel}">${thumb(a)}<span><b>${h(a.name)}</b><small>${h([a.category,a.maker,a.store].filter(Boolean).join(' · '))}</small></span></li>`);
   if(!exact)rows.push(`<li role="option" data-k="new" aria-selected="${sugSel===sugList.length}"><span class="thumb">+</span><span><b>«${h($('aName').value.trim())}»</b><small>als neuen Artikel anlegen</small></span></li>`);
   ul.innerHTML=rows.join('');ul.hidden=!rows.length;
 }
@@ -438,14 +453,18 @@ $('addForm').onsubmit=async e=>{
 function renderArtStoreF(){
   $('artStoreF').innerHTML=[['','Alle Läden'],...stores().map(s=>[s,s])].map(([v,t])=>`<button class="chip" type="button" data-s="${h(v)}" aria-pressed="${S.artStore===v}">${h(t)}</button>`).join('');
 }
+function renderArtCatF(){
+  $('artCatF').innerHTML=[['','Alle Kategorien'],...cats().map(s=>[s,s])].map(([v,t])=>`<button class="chip" type="button" data-c="${h(v)}" aria-pressed="${S.artCat===v}">${h(t)}</button>`).join('');
+}
+$('artCatF').onclick=e=>{const b=e.target.closest('[data-c]');if(!b)return;S.artCat=b.dataset.c;renderArtCatF();renderArts()};
 $('artStoreF').onclick=e=>{const b=e.target.closest('[data-s]');if(!b)return;S.artStore=b.dataset.s;renderArtStoreF();renderArts()};
 function renderArts(){
   const box=$('arts');
   if(!S.ready.a){box.innerHTML='<p class="empty" style="grid-column:1/-1">Lade Artikel …</p>';return}
   const q=$('artQ').value.trim().toLowerCase();
-  let as=[...S.arts.values()].filter(a=>(!q||(a.name+' '+(a.maker||'')+' '+(a.notes||'')).toLowerCase().includes(q))&&(!S.artStore||a.store===S.artStore)).sort((a,b)=>a.name.localeCompare(b.name,'de'));
+  let as=[...S.arts.values()].filter(a=>(!q||(a.name+' '+(a.maker||'')+' '+(a.notes||'')).toLowerCase().includes(q))&&(!S.artStore||a.store===S.artStore)&&(!S.artCat||(a.category||'')===S.artCat)).sort((a,b)=>a.name.localeCompare(b.name,'de'));
   if(!as.length){box.innerHTML=`<p class="empty" style="grid-column:1/-1">${S.arts.size?'Kein Artikel gefunden.':'Noch keine Artikel. Tippe auf «Neuer Artikel».'}</p>`;return}
-  box.innerHTML=as.map(a=>`<button class="art" type="button" data-id="${h(a.id)}">${a.photo&&String(a.photo).startsWith('data:image/')?`<img class="pic" src="${h(a.photo)}" alt="">`:`<span class="pic">${initial(a.name)}</span>`}<div class="t"><b>${h(a.name)}</b><small>${h([a.maker,a.store].filter(Boolean).join(' · '))||'&nbsp;'}</small></div></button>`).join('');
+  box.innerHTML=as.map(a=>`<button class="art" type="button" data-id="${h(a.id)}">${a.photo&&String(a.photo).startsWith('data:image/')?`<img class="pic" src="${h(a.photo)}" alt="">`:`<span class="pic">${initial(a.name)}</span>`}<div class="t"><b>${h(a.name)}</b><small>${h([a.category,a.maker,a.store].filter(Boolean).join(' · '))||'&nbsp;'}</small></div></button>`).join('');
 }
 $('artQ').addEventListener('input',renderArts);
 $('arts').onclick=e=>{const b=e.target.closest('.art');if(b)openArt(b.dataset.id)};
@@ -459,6 +478,7 @@ function openArt(id){
   fillSelects();
   $('fName').value=a?a.name:($('artQ').value.trim()||'');$('fMaker').value=a?a.maker||'':'';
   const st=$('fStore');if(a&&a.store&&![...st.options].some(o=>o.value===a.store))st.insertAdjacentHTML('beforeend',opt(a.store,a.store));st.value=a?a.store||'':'';
+  const fc=$('fCat');if(a&&a.category&&![...fc.options].some(o=>o.value===a.category))fc.insertAdjacentHTML('beforeend',opt(a.category,a.category));fc.value=a?a.category||'':(S.artCat||'');
   $('fNotes').value=a?a.notes||'':'';setPhoto(a?a.photo:'');$('fFile').value='';
   $('fDel').hidden=!a;
   $('dArt').showModal();
@@ -478,7 +498,7 @@ async function shrink(file){
 }
 $('fFile').onchange=async()=>{const f=$('fFile').files[0];if(!f)return;try{setPhoto(await shrink(f))}catch(e){toast('Dieses Foto kann nicht gelesen werden.')}};
 $('fImgDel').onclick=()=>setPhoto('');
-function artData(){const a=editArtId&&S.arts.get(editArtId);return{name:$('fName').value.trim(),maker:$('fMaker').value.trim(),store:$('fStore').value,notes:$('fNotes').value.trim(),photo,created:a&&a.created||Date.now()}}
+function artData(){const a=editArtId&&S.arts.get(editArtId);return{name:$('fName').value.trim(),maker:$('fMaker').value.trim(),category:$('fCat').value,store:$('fStore').value,notes:$('fNotes').value.trim(),photo,created:a&&a.created||Date.now()}}
 async function saveArt(){
   const d=artData();if(!d.name){$('fName').focus();return null}
   const ref=editArtId?db&&db.doc('articles/'+editArtId):db&&db.collection('articles').doc();
@@ -501,42 +521,40 @@ $('fDel').onclick=async()=>{
 };
 for(const b of document.querySelectorAll('[data-close]'))b.onclick=()=>b.closest('dialog').close();
 
-/* ---------- stores ---------- */
-function renderStores(){
-  $('stores').innerHTML=stores().map((s,k)=>`<li data-k="${k}">
-    <input value="${h(s)}" aria-label="Laden ${h(s)}" data-old="${h(s)}">
+/* ---------- bearbeitbare Listen: Läden und Kategorien ---------- */
+function listEditor(o){
+  const get=()=>o.get(),ul=$(o.ul);
+  const save=list=>{if(!o.loaded()){toast(o.label+' werden noch geladen …');return false}return w(()=>db.doc('settings/'+o.doc).set({list}))};
+  const render=()=>{const l=get();ul.innerHTML=l.map((x,k)=>`<li data-k="${k}">
+    <input value="${h(x)}" aria-label="${h(x)}" data-old="${h(x)}">
     <button class="icon" type="button" data-mv="-1" aria-label="Nach oben" ${k?'':'disabled'}>↑</button>
-    <button class="icon" type="button" data-mv="1" aria-label="Nach unten" ${k<stores().length-1?'':'disabled'}>↓</button>
-    <button class="icon" type="button" data-del aria-label="${h(s)} entfernen">✕</button></li>`).join('');
+    <button class="icon" type="button" data-mv="1" aria-label="Nach unten" ${k<l.length-1?'':'disabled'}>↓</button>
+    <button class="icon" type="button" data-del aria-label="${h(x)} entfernen">✕</button></li>`).join('')};
+  ul.onclick=e=>{
+    const li=e.target.closest('li');if(!li)return;const k=+li.dataset.k,list=[...get()];
+    if(e.target.closest('[data-del]')){const x=list.splice(k,1)[0];if(save(list))toast(`«${x}» entfernt`,()=>{const l=[...get()];l.splice(k,0,x);return save(l)})}
+    const mv=e.target.closest('[data-mv]');if(mv){const j=k+ +mv.dataset.mv;if(j<0||j>=list.length)return;[list[k],list[j]]=[list[j],list[k]];save(list)}
+  };
+  ul.addEventListener('change',e=>{
+    const inp=e.target.closest('input');if(!inp)return;const k=+inp.closest('li').dataset.k,old=inp.dataset.old,nw=inp.value.trim();
+    if(!nw||nw===old){inp.value=old;return}
+    if(get().includes(nw)){toast('Gibt es schon.');inp.value=old;return}
+    const list=[...get()];list[k]=nw;if(!save(list))return;
+    w(()=>Promise.all(o.refs.flatMap(([map,col,field])=>[...map.values()].filter(x=>x[field]===old).map(x=>db.doc(col+'/'+x.id).update({[field]:nw})))));
+    toast(`«${old}» heisst jetzt «${nw}»`);
+  });
+  $(o.form).onsubmit=e=>{
+    e.preventDefault();const inp=$(o.input),x=inp.value.trim();if(!x)return;
+    if(get().includes(x)){toast('Gibt es schon.');return}
+    if(save([...get(),x]))inp.value='';
+  };
+  return render;
 }
-async function saveStores(list){
-  if(!S.storesLoaded){toast('Läden werden noch geladen …');return false}
-  return w(()=>db.doc('settings/stores').set({list}));
-}
-$('stores').onclick=async e=>{
-  const li=e.target.closest('li');if(!li)return;const k=+li.dataset.k,list=[...stores()];
-  if(e.target.closest('[data-del]')){const s=list.splice(k,1)[0];if(await saveStores(list))toast(`«${s}» entfernt`,()=>{const l=[...stores()];l.splice(k,0,s);return saveStores(l)})}
-  const mv=e.target.closest('[data-mv]');if(mv){const j=k+ +mv.dataset.mv;if(j<0||j>=list.length)return;[list[k],list[j]]=[list[j],list[k]];await saveStores(list)}
-};
-$('stores').addEventListener('change',async e=>{
-  const inp=e.target.closest('input');if(!inp)return;const li=inp.closest('li'),k=+li.dataset.k,old=inp.dataset.old,nw=inp.value.trim();
-  if(!nw||nw===old){inp.value=old;return}
-  if(stores().includes(nw)){toast('Diesen Laden gibt es schon.');inp.value=old;return}
-  const list=[...stores()];list[k]=nw;
-  if(!await saveStores(list))return;
-  w(()=>Promise.all([
-    ...[...S.arts.values()].filter(a=>a.store===old).map(a=>db.doc('articles/'+a.id).update({store:nw})),
-    ...[...S.items.values()].filter(i=>i.store===old).map(i=>db.doc('items/'+i.id).update({store:nw}))]));
-  toast(`«${old}» heisst jetzt «${nw}»`);
-});
-$('storeForm').onsubmit=async e=>{
-  e.preventDefault();const s=$('storeNew').value.trim();if(!s)return;
-  if(stores().includes(s)){toast('Diesen Laden gibt es schon.');return}
-  if(await saveStores([...stores(),s]))$('storeNew').value='';
-};
+const renderStores=listEditor({ul:'stores',form:'storeForm',input:'storeNew',doc:'stores',label:'Läden',get:stores,loaded:()=>S.storesLoaded,refs:[[S.arts,'articles','store'],[S.items,'items','store']]});
+const renderCats=listEditor({ul:'cats',form:'catForm',input:'catNew',doc:'categories',label:'Kategorien',get:cats,loaded:()=>S.catsLoaded,refs:[[S.arts,'articles','category']]});
 
 /* ---------- render all ---------- */
-function renderAll(){fillSelects();renderLists();renderPF();renderItems();renderArtStoreF();renderArts();renderStores()}
+function renderAll(){fillSelects();renderLists();renderPF();renderItems();renderArtStoreF();renderArtCatF();renderArts();renderStores();renderCats()}
 renderAll();
 
 /* ---------- data ---------- */
@@ -584,6 +602,11 @@ function start(){
     if(snap.exists&&Array.isArray(snap.data().list))S.stores=snap.data().list.map(String);
     if(snap.exists||!snap.metadata.fromCache)S.storesLoaded=true;
     fillSelects();renderStores();renderArtStoreF();renderItems();
+  },err=>{console.error(err)});
+  db.doc('settings/categories').onSnapshot(snap=>{
+    if(snap.exists&&Array.isArray(snap.data().list))S.cats=snap.data().list.map(String);
+    if(snap.exists||!snap.metadata.fromCache)S.catsLoaded=true;
+    fillSelects();renderCats();renderArtCatF();renderArts();renderItems();
   },err=>{console.error(err)});
 }
 /* Anmeldung: nur Google-Konten, die in der Firestore-Sammlung "allowed" stehen, kommen an die Daten. */

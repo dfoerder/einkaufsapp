@@ -8,13 +8,14 @@ sie auch: Änderungen werden nachgeliefert, sobald wieder Empfang da ist.
 
 ## Funktionen
 
-- **Artikel:** Name (Pflicht), Hersteller, Standard-Laden, Foto, Bemerkungen.
+- **Artikel:** Name (Pflicht), Hersteller, Kategorie, Standard-Laden, Foto, Bemerkungen.
   Fotos werden im Browser verkleinert und direkt in Firestore gespeichert.
 - **Einkaufslisten:** mehrere Listen; pro Eintrag Checkbox «im Wagen», Anzahl,
   Menge, Einheit (kg, g, Liter), Artikel, Laden und verantwortliche Person.
   Einträge sind nach Laden gruppiert und lassen sich nach Person filtern.
-- **Läden:** frei bearbeitbar (Standard: Aldi, Coop, Migros, Denner, Lidl, dm),
-  sortierbar. Umbenennen ändert alle Artikel und Einträge mit.
+- **Läden und Kategorien:** unter «Einstellungen» frei bearbeitbar und sortierbar.
+  Umbenennen ändert alle Artikel und Einträge mit. Die Reihenfolge der
+  Kategorien bestimmt die Sortierung der Einkaufsliste in jedem Laden.
 - Rückgängig nach dem Löschen.
 
 ## Aufbau
