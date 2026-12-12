@@ -1,4 +1,4 @@
-const CACHE_NAME = 'einkaufsapp-v1';
+const CACHE_NAME = 'einkaufsapp-v2';
 const ASSETS = [
   './',
   './index.html',

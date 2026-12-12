@@ -15,10 +15,11 @@
 // ─────────────────────────────────────────────────────────────
 
 window.FIREBASE_CONFIG = {
-  apiKey:            "DEIN_API_KEY",
-  authDomain:        "DEIN_PROJEKT.firebaseapp.com",
-  projectId:         "DEIN_PROJEKT",
-  storageBucket:     "DEIN_PROJEKT.firebasestorage.app",
-  messagingSenderId: "000000000000",
-  appId:             "DEINE_APP_ID"
+  apiKey:            "AIzaSyDlH5sz3hA0JdoW_bFrm-Jl57O3IUXe4zI",
+  authDomain:        "einkaufsapp-dfoerd.firebaseapp.com",
+  projectId:         "einkaufsapp-dfoerd",
+  storageBucket:     "einkaufsapp-dfoerd.firebasestorage.app",
+  messagingSenderId: "958560453887",
+  appId:             "1:958560453887:web:fcf66ebad3338902fb78ca",
+  measurementId:     "G-20WCHZDM7Q"
 };
