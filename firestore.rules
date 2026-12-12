@@ -2,13 +2,28 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Zugang nur für angemeldete Google-Konten, die in der Sammlung
-    // "allowed" stehen (Dokument-ID = E-Mail-Adresse in Kleinbuchstaben).
+    // Zugang nur für angemeldete Konten (Google oder E-Mail-Link), die in der
+    // Sammlung "allowed" stehen (Dokument-ID = E-Mail-Adresse in Kleinbuchstaben).
     // Die Liste pflegst du in der Firebase-Konsole; sie steht nicht im Repo.
     function family() {
       return request.auth != null
         && request.auth.token.email_verified == true
         && exists(/databases/$(database)/documents/allowed/$(request.auth.token.email.lower()));
+    }
+    function d() { return request.resource.data; }
+    function articleOk() {
+      return d().name is string && d().name.size() > 0 && d().name.size() <= 200
+        && (!('category' in d()) || d().category is string)
+        && (!('photo' in d()) || d().photo.size() < 400000);
+    }
+    function itemOk() {
+      return d().articleId is string && d().listId is string && d().done is bool;
+    }
+    function listOk() {
+      return d().name is string && d().name.size() > 0;
+    }
+    function settingsOk(doc) {
+      return doc in ['stores', 'categories'] && d().list is list && d().list.size() <= 100;
     }
 
     // Jede Person darf nur ihren eigenen Eintrag lesen (für die Zugangsprüfung).
@@ -17,34 +32,16 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    match /articles/{id} {
-      allow read, delete: if family();
-      allow create, update: if family()
-        && request.resource.data.name is string
-        && request.resource.data.name.size() > 0
-        && request.resource.data.name.size() <= 200
-        && (!('category' in request.resource.data) || request.resource.data.category is string)
-        && (!('photo' in request.resource.data) || request.resource.data.photo.size() < 400000);
-    }
-    match /items/{id} {
-      allow read, delete: if family();
-      allow create, update: if family()
-        && request.resource.data.articleId is string
-        && request.resource.data.listId is string
-        && request.resource.data.done is bool;
-    }
-    match /lists/{id} {
-      allow read, delete: if family();
-      allow create, update: if family()
-        && request.resource.data.name is string
-        && request.resource.data.name.size() > 0;
-    }
-    match /settings/{doc} {
-      allow read: if family();
-      allow write: if family()
-        && doc in ['stores', 'categories']
-        && request.resource.data.list is list
-        && request.resource.data.list.size() <= 100;
-    }
+    // Echte Daten (normale Version) …
+    match /articles/{id} { allow read, delete: if family(); allow create, update: if family() && articleOk(); }
+    match /items/{id}    { allow read, delete: if family(); allow create, update: if family() && itemOk(); }
+    match /lists/{id}    { allow read, delete: if family(); allow create, update: if family() && listOk(); }
+    match /settings/{doc} { allow read: if family(); allow write: if family() && settingsOk(doc); }
+
+    // … und getrennte Testdaten der DEV-Version (Ordner /dev/)
+    match /envs/dev/articles/{id} { allow read, delete: if family(); allow create, update: if family() && articleOk(); }
+    match /envs/dev/items/{id}    { allow read, delete: if family(); allow create, update: if family() && itemOk(); }
+    match /envs/dev/lists/{id}    { allow read, delete: if family(); allow create, update: if family() && listOk(); }
+    match /envs/dev/settings/{doc} { allow read: if family(); allow write: if family() && settingsOk(doc); }
   }
 }

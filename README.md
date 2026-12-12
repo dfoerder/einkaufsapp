@@ -29,9 +29,18 @@ Build-frei: Dateien bearbeiten und pushen.
 | `firestore.rules` | Sicherheitsregeln für Firestore |
 | `sw.js` | Service Worker (offline-fähig) |
 | `manifest.json` | PWA-Manifest |
+| `dev/` | DEV-Version (gleicher Code, eigenes Manifest und Icons) |
+| `tools/dev_freigeben.sh` | DEV-Version freigeben |
 | `icon-192.png`, `icon-512.png` | App-Icons |
 
-Bei Änderungen an der App `CACHE_NAME` in `sw.js` hochzählen.
+Bei Änderungen an der App `VERSION` in `sw.js` hochzählen.
+
+## DEV-Version
+
+Testversion mit eigenem Symbol (DEV-Band) und **eigenen Daten**:
+https://dfoerder.github.io/einkaufsapp/dev/ (Ordner `dev/`). Änderungen kommen zuerst dorthin;
+wenn sie passen, kopiert `tools/dev_freigeben.sh` sie in die normale Version. Mehr dazu in
+`CLAUDE.md`.
 
 ## Vorschau-Modus
 

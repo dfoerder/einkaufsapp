@@ -10,6 +10,20 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Einkauf">
+<script>
+// DEV-Version (Ordner /dev/, gleicher Code wie die normale Version): eigene Daten, damit eine
+// Testversion nie die echten Listen anfasst. localStorage-Schlüssel 'ek.…' werden zu 'ek-dev.…',
+// Firestore-Daten liegen unter envs/dev/…. Muss vor allen anderen Skripten laufen.
+window.IS_DEV=/\/dev\//.test(location.pathname);
+if(window.IS_DEV){(function(){
+  const map=k=>(typeof k==='string'&&k.startsWith('ek.'))?'ek-dev.'+k.slice(3):k;
+  const P=Storage.prototype;
+  ['getItem','setItem','removeItem'].forEach(fn=>{const o=P[fn];P[fn]=function(k,...a){return o.call(this,map(k),...a)}});
+  document.documentElement.classList.add('is-dev');
+  const t=document.querySelector('meta[name="apple-mobile-web-app-title"]');if(t)t.content='Einkauf DEV';
+  document.title='Einkauf DEV';
+})()}
+</script>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -94,6 +108,7 @@ dialog h3{margin:0;font-size:22px}
 .status{background:var(--yel);color:#1d1a16;padding:8px 16px;font-size:14px;text-align:center}
 .status[hidden]{display:none}
 .gate{position:fixed;inset:0;z-index:30;background:var(--red);display:grid;place-items:center;padding:20px}.gate[hidden]{display:none}.gate .card{max-width:380px;width:100%;text-align:center}
+html.is-dev body::after{content:'DEV-VERSION';position:fixed;top:calc(env(safe-area-inset-top) + 3px);left:50%;transform:translateX(-50%);background:#1d1a16;color:#ffc629;font:700 11px/1 Figtree,system-ui,sans-serif;letter-spacing:.08em;padding:4px 10px;border-radius:999px;z-index:99999;pointer-events:none;box-shadow:0 1px 4px #0004}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 @media(prefers-reduced-motion:no-preference){.items li,.chip,.btn{transition:background .15s,opacity .15s}}
 </style>
@@ -254,7 +269,7 @@ const $=id=>document.getElementById(id);
 const h=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 const S={arts:new Map(),items:new Map(),lists:new Map(),stores:null,storesLoaded:false,cats:null,catsLoaded:false,artCat:'',list:ls.get('ek.list'),person:ls.get('ek.person')||'',artStore:'',ready:{a:0,i:0,l:0}};
-let db=null;
+let db=null,rootDb=null;
 
 const stores=()=>S.stores||DEF_STORES;
 const cats=()=>S.cats||DEF_CATS;
@@ -621,7 +636,7 @@ async function checkAccess(user){
   // Offline mit bereits bestätigtem Konto direkt starten
   if(ls.get(ALLOW_KEY)===email&&!navigator.onLine){gate('ok');start();return}
   try{
-    const snap=await db.doc('allowed/'+email).get();
+    const snap=await rootDb.doc('allowed/'+email).get();
     if(snap.exists){ls.set(ALLOW_KEY,email);gate('ok');start()}
     else{ls.set(ALLOW_KEY,'');gate('denied',email)}
   }catch(e){
@@ -634,8 +649,10 @@ async function checkAccess(user){
   const cfg=window.FIREBASE_CONFIG||{};
   const real=cfg.apiKey&&!String(cfg.apiKey).startsWith('DEIN')&&window.firebase&&firebase.auth;
   if(real){
-    try{firebase.initializeApp(cfg);db=firebase.firestore();
-      db.enablePersistence({synchronizeTabs:true}).catch(e=>console.warn('Offline-Speicher nicht verfügbar:',e.code));
+    try{firebase.initializeApp(cfg);rootDb=firebase.firestore();
+      // DEV schreibt in eigene Sammlungen unter envs/dev/…; die Freischaltung (allowed) ist gemeinsam
+      db=window.IS_DEV?{doc:p=>rootDb.doc('envs/dev/'+p),collection:p=>rootDb.collection('envs/dev/'+p)}:rootDb;
+      rootDb.enablePersistence({synchronizeTabs:true}).catch(e=>console.warn('Offline-Speicher nicht verfügbar:',e.code));
     }catch(e){console.error('Firebase-Init fehlgeschlagen:',e);db=null}
   }
   if(!db){db=localDb();$('preview').hidden=false;gate('ok');start()}
@@ -673,7 +690,7 @@ async function checkAccess(user){
         else if(e.code!=='auth/popup-closed-by-user'&&e.code!=='auth/cancelled-popup-request'){console.error(e);toast('Anmeldung fehlgeschlagen.')}
       }
     };
-    const out=async()=>{ls.set(ALLOW_KEY,'');await auth.signOut();try{await db.clearPersistence()}catch(e){}location.reload()};
+    const out=async()=>{ls.set(ALLOW_KEY,'');await auth.signOut();try{await rootDb.clearPersistence()}catch(e){}location.reload()};
     $('gOut').onclick=out;$('logout').onclick=out;
   }
   addEventListener('offline',()=>status('Offline: Änderungen werden übertragen, sobald wieder Netz da ist.'));
